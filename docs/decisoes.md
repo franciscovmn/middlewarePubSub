@@ -786,3 +786,15 @@ entrega o que vence enquanto espera a leitura; e deixar o descarte para a
 aplicação pelo campo `Deadline`, que repetiria a mesma verificação em cada
 consumidor.
 
+**D90. Os eventos vindos do par entram numa única fila do escalonador.**
+O broker que recebe eventos encaminhados os agenda numa fila própria do
+par, e não numa por publicador de origem. No rodízio desse broker, todos
+os publicadores do outro broker dividem uma vez.
+Justificativa: o broker de destino não autentica os publicadores do par;
+a fila do par isola o tráfego encaminhado do tráfego local e mantém o
+encaminhamento em um salto (D86). É uma limitação conhecida: sob
+sobrecarga, um publicador encaminhado recebe menos que um publicador
+local com a mesma taxa, como mostra o ensaio de justiça em
+`docs/resultados-marco4.md`.
+Descartada, por ora: filas por publicador de origem no broker de destino,
+que exigiriam identificar o publicador no datagrama encaminhado.

@@ -59,8 +59,28 @@ func (q *BoundedQueue) Pop() (QueuedEvent, bool) {
 }
 func (q *BoundedQueue) Len() int { q.mu.Lock(); defer q.mu.Unlock(); return len(q.items) }
 
+// Head devolve o evento mais antigo sem retirá-lo.
+func (q *BoundedQueue) Head() (QueuedEvent, bool) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if len(q.items) == 0 {
+		return QueuedEvent{}, false
+	}
+	return q.items[0], true
+}
+
+// atrasada indica que o evento mais antigo da fila já gastou metade da
+// validade no instante now.
+func (q *BoundedQueue) atrasada(now time.Time) bool {
+	head, ok := q.Head()
+	return ok && head.Header.TTL > 0 && Remaining(head, now) < head.Header.TTL/2
+}
+
 // FairScheduler aplica limites por publicador e globais e agenda publicadores
-// em rodízio, até um evento por turno (no máximo 4 KiB por orçamento).
+// em rodízio, até um evento por turno (no máximo 4 KiB por orçamento). A fila
+// de um publicador recusa eventos novos enquanto o mais antigo dela já gastou
+// metade da validade: sob sobrecarga, o publicador recebe OVERLOADED em vez de
+// acumular eventos que sairiam perto de vencer.
 type FairScheduler struct {
 	mu     sync.Mutex
 	queues map[string]*BoundedQueue
@@ -81,6 +101,9 @@ func (s *FairScheduler) Enqueue(id string, e QueuedEvent) bool {
 	}
 	size := len(e.Payload) + HeaderSize
 	if s.total >= GlobalQueueLimit || q.Len() >= PublisherQueueLimit || s.bytes+size > MaxQueuedBytes {
+		return false
+	}
+	if q.atrasada(e.Deadline.Add(-e.Header.TTL)) {
 		return false
 	}
 	if q.Len() == 0 {

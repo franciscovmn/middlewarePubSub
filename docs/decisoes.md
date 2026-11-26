@@ -750,3 +750,22 @@ segundo cobre as rajadas de reações sem espera.
 Descartada: 60 por segundo, abaixo da carga medida; e liberar um evento
 por intervalo fixo, sem rajada, que atrasava todos os eventos mesmo sem
 carga.
+
+**D88. A fila de um publicador no broker recusa eventos novos enquanto o
+mais antigo dela já gastou metade da validade.**
+Na admissão, o broker olha o evento mais antigo da fila do publicador. Se
+a validade restante dele for menor que a metade da validade com que
+chegou, o evento novo recebe OVERLOADED. A fila volta a aceitar assim que
+o escalonador atende ou descarta esse evento.
+Justificativa: a seção 1 prioriza os eventos mais recentes e pede evitar o
+acúmulo de atrasos. Sem essa regra, um publicador acima da sua parte do
+rodízio acumulava eventos até o limite de 1.024 por fila. O escalonador
+atendia sempre o mais antigo ainda válido, que saía perto de vencer, e
+muitos expiravam no envio depois de gastar a cota de datagramas. Com a
+regra, a espera na fila fica abaixo de metade da validade, e o publicador
+sabe pelo OVERLOADED que passou da capacidade.
+Descartada: atender primeiro o evento mais recente da fila, que quebra a
+ordem por publicador e a detecção de lacunas pela sequência; e reduzir só
+o limite de eventos por fila, que não acompanha validades diferentes
+entre tópicos.
+

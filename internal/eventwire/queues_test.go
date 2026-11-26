@@ -109,3 +109,31 @@ func TestRodizioNaoDeixaQuemVoltaFurarAFila(t *testing.T) {
 		t.Fatalf("pesado atendido %d vezes em 20 turnos, leve %d", atendidos["pesado"], atendidos["leve"])
 	}
 }
+
+// TestEnqueueRecusaComFilaAtrasada confere que a fila de um publicador
+// recusa eventos novos quando o mais antigo dela já gastou metade da
+// validade, e volta a aceitar quando ele sai.
+func TestEnqueueRecusaComFilaAtrasada(t *testing.T) {
+	s := NewFairScheduler()
+	t0 := time.Now()
+	evento := func(chegada time.Time) QueuedEvent {
+		ttl := 100 * time.Millisecond
+		return QueuedEvent{Header: Header{TTL: ttl}, Payload: []byte{1}, Deadline: chegada.Add(ttl)}
+	}
+	if !s.Enqueue("p", evento(t0)) {
+		t.Fatal("primeiro evento recusado")
+	}
+	if !s.Enqueue("p", evento(t0.Add(40*time.Millisecond))) {
+		t.Fatal("recusado com o mais antigo em 40% da validade")
+	}
+	if s.Enqueue("p", evento(t0.Add(60*time.Millisecond))) {
+		t.Fatal("aceito com o mais antigo em 60% da validade")
+	}
+	if !s.Enqueue("outro", evento(t0.Add(60*time.Millisecond))) {
+		t.Fatal("a fila atrasada de um publicador não deve recusar os outros")
+	}
+	s.NextLive(t0.Add(60 * time.Millisecond))
+	if !s.Enqueue("p", evento(t0.Add(70*time.Millisecond))) {
+		t.Fatal("recusado depois que o mais antigo saiu")
+	}
+}

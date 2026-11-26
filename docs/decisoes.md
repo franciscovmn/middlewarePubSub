@@ -769,3 +769,20 @@ ordem por publicador e a detecção de lacunas pela sequência; e reduzir só
 o limite de eventos por fila, que não acompanha validades diferentes
 entre tópicos.
 
+**D89. A biblioteca cliente descarta o evento cuja validade termina antes
+de a aplicação lê-lo.**
+`Subscription.Events()` passa a ser um canal sem buffer, alimentado por uma
+goroutine da inscrição que oferece o evento mais antigo da fila até a
+aplicação lê-lo ou até a validade dele acabar. O evento vencido sai da
+fila e conta em `Subscription.Dropped()`, junto com os descartes por fila
+cheia. A capacidade e a política do tópico continuam as da D85, contando
+o evento em oferta.
+Justificativa: a seção 1 pede descartar mensagens expiradas. Com a fila
+como canal com buffer, um consumidor lento recebia eventos vencidos: no
+ensaio com 50 ms de atraso por evento, os lances chegavam com 3,2 s de
+latência média, seis vezes a validade.
+Descartada: filtrar os vencidos só quando chega um evento novo, que ainda
+entrega o que vence enquanto espera a leitura; e deixar o descarte para a
+aplicação pelo campo `Deadline`, que repetiria a mesma verificação em cada
+consumidor.
+

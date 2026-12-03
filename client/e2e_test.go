@@ -152,6 +152,27 @@ func TestDialSkipsUnreachableBroker(t *testing.T) {
 	}
 }
 
+// TestStandaloneBrokerReportsNoSubscribers confere que, sem par configurado,
+// a publicação sem inscritos recebe NO_SUBSCRIBERS (D37).
+func TestStandaloneBrokerReportsNoSubscribers(t *testing.T) {
+	_, addr := startBroker(t, broker.Config{})
+	c, _ := dial(t, addr, "ana", func(cfg *Config) { cfg.DataPlane = nil })
+	if _, err := c.CreateTopic(ctx(t), topic.Spec{Name: "sala/lances", Kind: topic.KindEphemeral}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := c.Publish("sala/lances", []byte("1"), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, err := p.Wait(ctx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status != StatusNoSubscribers {
+		t.Fatalf("status = %v, esperado NO_SUBSCRIBERS", status)
+	}
+}
+
 func TestTopicLifecycle(t *testing.T) {
 	_, addr := startBroker(t, broker.Config{})
 	c, _ := dial(t, addr, "ana", nil)

@@ -258,7 +258,8 @@ func (b *Broker) handleDatagram(conn *net.UDPConn, from netip.AddrPort, packet [
 		remote := b.Contracts().Interest.RemoteInterest(ref)
 		fresh := remote.Fresh(time.Now(), contract.InterestMaxAge)
 		link := b.Contracts().Link.Link()
-		if len(subs) == 0 && !link.Alive {
+		// sem par configurado não há enlace nem assinantes remotos (D37)
+		if len(subs) == 0 && b.link != nil && !link.Alive {
 			result.Status = contract.AdmissionUnavailable
 			b.count("interest_unavailable")
 		} else if len(subs) == 0 && fresh && !remote.HasSubscribers {

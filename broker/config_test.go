@@ -22,6 +22,30 @@ func TestConfigDefaults(t *testing.T) {
 	}
 }
 
+func TestEventQuotaBurst(t *testing.T) {
+	creds := map[string]Credential{"ana": {Token: "x"}}
+	rajada := func(cfg Config) int {
+		cfg, err := cfg.withDefaults()
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for cfg.EventLimiter.AllowEvents("ana", 100) {
+			n++
+		}
+		return n
+	}
+	if n := rajada(Config{ID: "A", Credentials: creds}); n != DefaultEventBurst {
+		t.Fatalf("rajada padrão admitiu %d eventos, esperado %d", n, DefaultEventBurst)
+	}
+	if n := rajada(Config{ID: "A", Credentials: creds, EventRate: 5, EventBurst: 7}); n != 7 {
+		t.Fatalf("rajada configurada admitiu %d eventos, esperado 7", n)
+	}
+	if _, err := (Config{ID: "A", Credentials: creds, EventBurst: -1}).withDefaults(); !errors.Is(err, ErrInvalidConfig) {
+		t.Fatalf("cota negativa aceita: %v", err)
+	}
+}
+
 func TestConfigValidation(t *testing.T) {
 	creds := map[string]Credential{"ana": {Token: "x"}}
 	cases := map[string]Config{

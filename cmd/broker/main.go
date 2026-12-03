@@ -44,6 +44,8 @@ func main() {
 		memLimit      = flag.Int64("memoria-max-bytes", 256<<20, "teto de memória gerenciada pelo runtime Go")
 		dispatchRate  = flag.Int("distribuicao-por-segundo", broker.DefaultDispatchRate, "limite global de datagramas de saída por segundo")
 		dispatchBurst = flag.Int("distribuicao-rajada", broker.DefaultDispatchBurst, "rajada inicial do limite global de datagramas de saída")
+		eventRate     = flag.Int("cota-eventos", broker.DefaultEventRate, "eventos por segundo admitidos por identidade")
+		eventBurst    = flag.Int("cota-rajada", broker.DefaultEventBurst, "rajada de eventos admitida por identidade")
 	)
 	flag.Parse()
 	if *memLimit < 1 {
@@ -75,6 +77,8 @@ func main() {
 		RestrictTopicAdmin: *restricted,
 		DispatchRate:       *dispatchRate,
 		DispatchBurst:      *dispatchBurst,
+		EventRate:          *eventRate,
+		EventBurst:         *eventBurst,
 		Logger:             log,
 	}
 	if *peerID != "" {

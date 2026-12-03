@@ -22,10 +22,15 @@ const (
 	DefaultHeartbeatTimeout  = 5 * time.Second
 	DefaultWriteTimeout      = time.Second
 	DefaultResultQueue       = 4096
-	// DefaultDispatchRate é o dobro da carga medida no pior caso do leilão
-	// de exemplo, com um só broker atendendo todos os clientes (D87).
-	DefaultDispatchRate  = 320
-	DefaultDispatchBurst = 320
+	// DefaultDispatchRate é cerca do dobro da distribuição medida em cada
+	// broker com 100 espectadores na carga de referência do leilão (D91).
+	DefaultDispatchRate  = 10000
+	DefaultDispatchBurst = 10000
+	// DefaultEventRate e DefaultEventBurst formam a cota de eventos por
+	// identidade; a rajada deixa passar à fila do publicador rajadas de
+	// reações sobre a carga normal do leilão (D92).
+	DefaultEventRate  = 50
+	DefaultEventBurst = 100
 )
 
 type Credential struct {
@@ -56,6 +61,10 @@ type Config struct {
 	// e a rajada inicial permitida pelo token bucket.
 	DispatchRate  int
 	DispatchBurst int
+	// EventRate e EventBurst formam a cota de eventos por identidade,
+	// aplicada na admissão; o excesso recebe LIMIT_EXCEEDED.
+	EventRate  int
+	EventBurst int
 
 	Stats        contract.StatsSource
 	Limiter      contract.CommandLimiter
@@ -81,7 +90,7 @@ func (c Config) withDefaults() (Config, error) {
 	if len(c.Credentials) == 0 {
 		return c, fmt.Errorf("%w: nenhuma credencial", ErrInvalidConfig)
 	}
-	if c.HeartbeatInterval < 0 || c.HeartbeatTimeout < 0 || c.WriteTimeout < 0 || c.ResultQueue < 0 || c.DispatchRate < 0 || c.DispatchBurst < 0 {
+	if c.HeartbeatInterval < 0 || c.HeartbeatTimeout < 0 || c.WriteTimeout < 0 || c.ResultQueue < 0 || c.DispatchRate < 0 || c.DispatchBurst < 0 || c.EventRate < 0 || c.EventBurst < 0 {
 		return c, fmt.Errorf("%w: valores negativos", ErrInvalidConfig)
 	}
 	if c.EventPort == 0 {
@@ -108,6 +117,12 @@ func (c Config) withDefaults() (Config, error) {
 	if c.DispatchBurst == 0 {
 		c.DispatchBurst = DefaultDispatchBurst
 	}
+	if c.EventRate == 0 {
+		c.EventRate = DefaultEventRate
+	}
+	if c.EventBurst == 0 {
+		c.EventBurst = DefaultEventBurst
+	}
 	if c.Stats == nil {
 		c.Stats = diagnostics.New()
 	}
@@ -115,7 +130,7 @@ func (c Config) withDefaults() (Config, error) {
 		c.Limiter = diagnostics.NewCommandLimiter(20, 50)
 	}
 	if c.EventLimiter == nil {
-		c.EventLimiter = newEventLimiter(diagnostics.NewTokenLimiter(50, 20), diagnostics.NewTokenLimiter(64*1024, 64*1024))
+		c.EventLimiter = newEventLimiter(diagnostics.NewTokenLimiter(c.EventRate, c.EventBurst), diagnostics.NewTokenLimiter(64*1024, 64*1024))
 	}
 	if c.Logger == nil {
 		c.Logger = slog.Default()

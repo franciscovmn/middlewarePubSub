@@ -750,6 +750,7 @@ segundo cobre as rajadas de reações sem espera.
 Descartada: 60 por segundo, abaixo da carga medida; e liberar um evento
 por intervalo fixo, sem rajada, que atrasava todos os eventos mesmo sem
 carga.
+Substituída pela D91, depois do ensaio de escala da plateia.
 
 **D88. A fila de um publicador no broker recusa eventos novos enquanto o
 mais antigo dela já gastou metade da validade.**
@@ -798,3 +799,49 @@ local com a mesma taxa, como mostra o ensaio de justiça em
 `docs/resultados-marco4.md`.
 Descartada, por ora: filas por publicador de origem no broker de destino,
 que exigiriam identificar o publicador no datagrama encaminhado.
+
+**D91. Limite global de distribuição de 10.000 datagramas por segundo por
+broker, com rajada de 10.000. Substitui a D87.**
+A D87 aplicou a regra da seção 7.2 (cerca do dobro da carga esperada) ao
+leilão com dois espectadores. O ensaio de escala da plateia
+(`scripts/plateia.sh`) usa a carga de referência: quatro participantes com
+20 lances e 4 reações por segundo e o placar a 10 por segundo, cerca de 106
+eventos por segundo para cada espectador, com um núcleo por broker. Com o
+limite de 320, 10 espectadores perdiam 56% dos lances, com latência média
+de 262 ms, e 30 espectadores perdiam 85%. Sem o limite, 100 espectadores
+receberam todos os eventos, com p99 de 11 ms nos lances e cerca de 11% de
+um núcleo por broker, cada um enviando cerca de 5.360 datagramas por
+segundo. O novo valor é cerca do dobro dessa carga. Com 200 espectadores,
+cada broker precisaria de cerca de 10.700 datagramas por segundo, acima do
+limite: a distribuição satura, os publicadores recebem OVERLOADED e os
+espectadores perdem cerca de 5% dos eventos, com p99 de 300 ms. É o limite
+agindo como previsto, com a CPU ainda em 13%.
+Justificativa: o cenário C pede manter a plateia conectada com volume alto.
+O limite continua cumprindo a seção 7.2, que é conter o crescimento da
+distribuição, mas passa a ser dimensionado por uma plateia de 100
+espectadores, e não pelo menor caso do leilão. Com dois brokers, cerca de
+190 espectadores na carga de referência cabem no limite.
+Descartada: manter 320, que comportava cerca de 3 espectadores por broker
+na carga de referência; e retirar o limite, que deixaria a distribuição
+crescer sem teto.
+
+**D92. A cota de eventos por identidade admite rajada de 100, com a taxa
+mantida em 50 por segundo, e passa a ser configurável.**
+A Etapa 1 fixou 50 eventos por segundo com rajada de 20 como ponto de
+partida. No ensaio de rajadas, cada participante somou à carga normal uma
+rajada de reações a cada 10 s. Com a rajada da cota em 20, cerca de 2
+eventos de cada rajada de 20 recebiam LIMIT_EXCEEDED, porque os lances do
+mesmo segundo também consomem a cota; numa rajada de 50, cerca de 32 eram
+recusados, 34% das reações. O que era admitido saía sem perda e com p95
+abaixo de 4 ms, e os lances dos outros participantes não eram afetados.
+Justificativa: a seção 3 do enunciado pede bufferizar rajadas. Com a rajada
+da cota em 20, a admissão recusava a rajada antes de ela chegar à fila do
+publicador (1.024 eventos), que existe para absorvê-la. A rajada de 100
+equivale a 2 s de cota. A taxa sustentada continua contendo o publicador
+agressivo, o rodízio mantém a vez dos outros e a D88 recusa eventos novos
+quando a fila envelhece. O broker aceita `-cota-eventos` e `-cota-rajada`.
+Descartada: aumentar também a taxa sustentada, que não é o que as rajadas
+pedem; e manter 20, que recusava até rajadas pequenas.
+Medido com o novo valor: rajadas de 50 sobre a carga normal passam sem
+recusa e sem perda (p99 das reações de 2,1 ms); rajadas de 100 têm 1,4% de
+recusa, porque os lances do mesmo segundo também consomem a cota.

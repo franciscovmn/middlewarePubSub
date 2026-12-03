@@ -30,7 +30,7 @@ evento só é encaminhado ao outro broker quando ele tem inscritos no tópico.
 | `cmd/leilao` | aplicação de exemplo: leiloeiro, participante e espectador |
 | `cmd/sonda` | sonda dos ensaios de falha (canal de controle) |
 | `cmd/ensaio` | ensaio de carga local com TCP e UDP reais |
-| `scripts` | roteiros dos ensaios de falha e medição de MTU |
+| `scripts` | roteiros dos ensaios de falha, carga, plateia e medição de MTU |
 | `docs` | decisões de implementação, ensaios e resultados |
 
 ## Compilar e testar
@@ -83,31 +83,211 @@ taxas e os demais parâmetros.
 
 ## Biblioteca cliente
 
+O pacote `client` é o que as aplicações usam. Ele fala com um broker por
+vez, mantém o canal TCP de comandos e o UDP de eventos e passa ao outro
+broker da lista quando o atual falha. `go doc -all ./client` traz a
+referência completa.
+
+### Exemplo completo
+
+Com os dois brokers rodando e uma identidade das credenciais:
+
 ```go
-c, err := client.Dial(ctx, client.Config{
-	Brokers:  []string{"127.0.0.1:7000", "127.0.0.1:7100"},
-	Identity: "espectador-1",
-	Token:    "...",
-})
-sub, err := c.Subscribe(ctx, "sala-1/lances")
-for ev := range sub.Events() {
-	// ev.Payload
+package main
+
+import (
+    "context"
+    "errors"
+    "fmt"
+    "log"
+    "time"
+
+    "github.com/franciscovmn/middlewarePubSub/client"
+    "github.com/franciscovmn/middlewarePubSub/topic"
+)
+
+func main() {
+    ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+    defer cancel()
+
+    c, err := client.Dial(ctx, client.Config{
+        Brokers:  []string{"127.0.0.1:7000", "127.0.0.1:7100"},
+        Identity: "leiloeiro",
+        Token:    "ensaio-leiloeiro",
+    })
+    if err != nil {
+        log.Fatal(err)
+    }
+    defer c.Close()
+
+    _, err = c.CreateTopic(ctx, topic.Spec{Name: "sala-9/lances", Kind: topic.KindEphemeral})
+    if err != nil && !errors.Is(err, client.ErrTopicExists) {
+        log.Fatal(err)
+    }
+
+    sub, err := c.Subscribe(ctx, "sala-9/lances")
+    if err != nil {
+        log.Fatal(err)
+    }
+
+    p, err := c.Publish("sala-9/lances", []byte("100"), 0) // 0: validade do tópico
+    if err != nil {
+        log.Fatal(err)
+    }
+    status, err := p.Wait(ctx)
+    if err != nil {
+        log.Fatal(err)
+    }
+    fmt.Println(status) // ACCEPTED
+
+    select {
+    case ev := <-sub.Events():
+        fmt.Println(ev.Topic, ev.Sequence, string(ev.Payload))
+    case <-ctx.Done():
+        log.Fatal(ctx.Err())
+    }
+
+    if err := sub.Unsubscribe(ctx); err != nil {
+        log.Fatal(err)
+    }
+    p, err = c.Publish("sala-9/lances", []byte("110"), 0)
+    if err != nil {
+        log.Fatal(err)
+    }
+    status, _ = p.Wait(ctx)
+    fmt.Println(status) // NO_SUBSCRIBERS
+
+    if err := c.DeleteTopic(ctx, "sala-9/lances"); err != nil {
+        log.Fatal(err)
+    }
 }
 ```
 
-A biblioteca abre o UDP de eventos numa porta livre; para escolher a
-porta, passe `DataPlane: dp` com `dp, _ := client.ListenUDPDataPlane(":7300")`.
-Conteúdo acima de 1.024 bytes não é enviado e volta com INVALID_SIZE. Se o
-broker cair, a biblioteca passa para o próximo da lista, mantém a sessão,
-troca o destino UDP e restaura as inscrições.
+A saída é `ACCEPTED`, o evento recebido (`sala-9/lances 1 100`) e
+`NO_SUBSCRIBERS`.
+
+### Conexão
+
+`client.Dial(ctx, cfg)` autentica no primeiro broker disponível da lista.
+`Brokers`, `Identity` e `Token` são obrigatórios; `Close` encerra o cliente.
+
+| Campo de `Config` | Padrão | Uso |
+|---|---|---|
+| `Brokers` | | endereços TCP de comandos, em ordem de preferência |
+| `Identity`, `Token` | | credenciais cadastradas no broker |
+| `PublishTimeout` | 1 s | prazo para o resultado de uma publicação |
+| `HeartbeatTimeout` | 5 s | silêncio do broker que caracteriza falha |
+| `MaxPending` | 4096 | publicações sem resultado ao mesmo tempo |
+| `DataPlane` | porta UDP livre | transporte dos eventos |
+| `ReconnectTimeout` | sem limite | quanto tentar reconectar antes de desistir |
+| `ReconnectBackoffMin`, `ReconnectBackoffMax` | 100 ms, 5 s | espera entre tentativas |
+| `OnReconnect` | | chamada após cada troca de broker |
+| `Logger` | `slog.Default()` | registros de falha e reconexão |
+
+Para fixar a porta UDP (por exemplo, para liberá-la no firewall):
+
+```go
+dp, err := client.ListenUDPDataPlane(":7300")
+// Config{..., DataPlane: dp}
+```
+
+### Tópicos
+
+```go
+info, err := c.CreateTopic(ctx, topic.Spec{Name: "sala-1/placar", Kind: topic.KindState})
+info, err = c.LookupTopic(ctx, "sala-1/placar")
+err = c.DeleteTopic(ctx, "sala-1/placar")
+```
+
+O nome tem de 1 a 128 bytes entre `a-z`, `0-9`, `_`, `-` e `/`. `MaxTTL`
+zero usa a validade do tipo.
+
+| Tipo | Validade padrão | Fila de cada inscrição |
+|---|---|---|
+| `topic.KindEphemeral` (lances, reações) | 500 ms | 256 eventos, descarta o mais antigo |
+| `topic.KindState` (placar) | 2 s | 1 evento, a versão nova substitui a pendente |
+
+Apagar um tópico encerra as inscrições dele com `ErrTopicDeleted`. Recriar
+o mesmo nome gera uma nova geração: eventos e inscrições da anterior não
+valem para a nova.
+
+### Publicar
+
+`Publish(tópico, conteúdo, validade)` envia por UDP e retorna sem esperar.
+Validade zero usa a do tópico, e o conteúdo tem até 1.024 bytes.
+`Wait(ctx)` no valor devolvido entrega o resultado de admissão; `Done` e
+`Sequence` permitem acompanhar várias publicações sem bloquear.
+
+| Resultado | Significado |
+|---|---|
+| `ACCEPTED` | admitido, com destino local ou remoto; não confirma entrega |
+| `NO_SUBSCRIBERS` | ninguém inscrito neste broker nem no par; o evento é descartado |
+| `TOPIC_NOT_FOUND` | tópico inexistente ou geração antiga |
+| `LIMIT_EXCEEDED` | cota da identidade excedida |
+| `OVERLOADED` | fila do publicador cheia ou atrasada |
+| `INVALID_SIZE`, `INVALID_TTL` | conteúdo ou validade fora do permitido |
+| `UNAVAILABLE` | não foi possível confirmar os inscritos do outro broker |
+| `UNKNOWN` | sem resposta dentro de `PublishTimeout` |
+
+`Publish` devolve erro, sem resultado de admissão, quando o cliente está
+reconectando (`ErrReconnecting`), há `MaxPending` publicações pendentes
+(`ErrTooManyPending`) ou o cliente foi encerrado (`ErrClosed`). Não há
+retransmissão: cabe à aplicação decidir se publica de novo.
+
+Cotas padrão por identidade: 50 eventos/s com rajada de 100 (opções
+`-cota-eventos` e `-cota-rajada` do broker) e 64 KiB/s de datagramas. Os
+comandos têm cota de 20 por segundo com rajada de 50.
+
+### Inscrever e remover a inscrição
+
+```go
+sub, err := c.Subscribe(ctx, "sala-1/lances")
+for ev := range sub.Events() {
+    // ev.Topic, ev.Sequence, ev.Payload, ev.Deadline
+}
+// o canal fechou: sub.Err() informa o motivo
+```
+
+`Subscribe` retorna depois que o outro broker confirma o interesse.
+`Unsubscribe(ctx)` remove a inscrição e descarta o que não foi lido; nesse
+caso `Err` é nil. Os outros motivos de encerramento são `ErrTopicDeleted`,
+`ErrTopicRecreated`, `ErrConnectionLost` e `ErrClosed`. `Dropped` conta os
+eventos perdidos por fila cheia ou por vencerem antes da leitura. Há uma
+inscrição por tópico em cada cliente (`ErrAlreadySubscribed`).
+
+### Falha de broker
+
+A troca é transparente: o cliente mantém a sessão, conecta ao próximo
+broker, troca o destino UDP e restaura as inscrições sem fechar o canal de
+`Events`. Os eventos publicados durante a troca se perdem. `OnReconnect`
+recebe de qual broker para qual foi a troca, o tempo (`Gap`) e quantas
+inscrições foram restauradas; `BrokerID` informa o broker atual. O cliente
+não volta sozinho ao broker preferido.
+
+### Erros e diagnóstico
+
+Os comandos devolvem erros comparáveis com `errors.Is`: `ErrUnauthenticated`,
+`ErrForbidden`, `ErrInvalidArgument`, `ErrTopicExists`, `ErrTopicNotFound`,
+`ErrUnavailable`, `ErrLimitExceeded` e `ErrBroker`. `Stats(ctx)`, restrito a
+identidades administrativas, devolve os contadores e medidores do broker.
 
 ## Ensaios
 
-Os ensaios de falha rodam em contêineres (`make imagem`, depois
-`scripts/ensaio.sh cenario <n>`). Os ensaios de carga com o leilão nos
-contêineres rodam com `scripts/carga.sh <nome>`, e o ensaio de carga local
-com `go run ./cmd/ensaio`. A falha de host em dois computadores usa
-`scripts/duas-maquinas.sh`. Procedimentos estão em `docs/ensaios.md` e os
-resultados de carga, MTU, RTT/2 e lacuna de failover em
-`docs/resultados-marco4.md`. As decisões tomadas durante a implementação
-estão em `docs/decisoes.md`.
+| Roteiro | O que mostra | Precisa de Docker |
+|---|---|---|
+| `scripts/plateia.sh <n>` | n espectadores: taxa, perda, p50 a p99,9, CPU | não |
+| `RAJADA=50 scripts/plateia.sh 2` | rajadas bufferizadas | não |
+| `scripts/plateia.sh` com `PESADO` (seção 8 de `docs/ensaios.md`) | justiça entre publicadores | não |
+| `scripts/ciclo-de-vida.sh` | criar, apagar com inscritos, recriar, remover inscrição | não |
+| `scripts/duas-maquinas.sh` | falha de host em dois computadores | não |
+| `scripts/ensaio.sh cenario <n>` | falhas de broker e de rede em contêineres (`make imagem` antes) | sim |
+| `scripts/carga.sh <nome>` | carga com o leilão em contêineres | sim |
+| `go run ./cmd/ensaio` | carga local com TCP e UDP reais | não |
+
+Os roteiros que não usam Docker pedem `make build` antes. `plateia.sh` e
+`ciclo-de-vida.sh` também rodam em dois computadores, com `A_REMOTO`.
+Comandos avulsos de tópicos e contadores saem de `bin/sonda` (`criar`,
+`apagar`, `consultar`, `inscrever`, `stats`).
+
+Procedimentos estão em `docs/ensaios.md`, resultados em
+`docs/resultados-marco4.md` e decisões em `docs/decisoes.md`.

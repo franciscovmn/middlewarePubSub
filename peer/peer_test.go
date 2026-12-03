@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/netip"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -536,5 +537,20 @@ func TestPeerUDPOverride(t *testing.T) {
 	waitDown(t, p.admin)
 	if got := p.admin.Link().PeerUDP; got != override {
 		t.Fatalf("endereço deveria permanecer após a queda: %v", got)
+	}
+}
+
+func TestReplyFailureIsTheRecordedCause(t *testing.T) {
+	a, b := net.Pipe()
+	b.Close()
+	s := newSession(&Link{}, wire.NewConn(a, wire.Options{MaxFrame: wire.MaxPeerFrame}))
+	ping := &pb.PeerEnvelope{Body: &pb.PeerEnvelope_Ping{Ping: &pb.Ping{Nonce: 1}}}
+	if s.handle(ping) {
+		t.Fatal("ping atendido sem conseguir enviar o pong")
+	}
+	s.fail(errors.New("mensagem fora do protocolo"))
+	got := s.failure()
+	if got == nil || !strings.Contains(got.Error(), "envio de pong") {
+		t.Fatalf("causa = %v, esperado falha no envio do pong", got)
 	}
 }

@@ -90,6 +90,17 @@ func (s *session) send(env *pb.PeerEnvelope) error {
 	return s.wc.Send(env)
 }
 
+// reply envia a resposta a uma mensagem do par. A falha de envio fica
+// registrada como causa, para não ser confundida com mensagem fora do
+// protocolo.
+func (s *session) reply(env *pb.PeerEnvelope, what string) bool {
+	if err := s.send(env); err != nil {
+		s.fail(fmt.Errorf("envio de %s: %w", what, err))
+		return false
+	}
+	return true
+}
+
 // run envia o snapshot de interesse, marca o enlace como vivo e atende a
 // conexão até ela cair.
 func (s *session) run() {
@@ -171,7 +182,7 @@ func (s *session) handle(env *pb.PeerEnvelope) bool {
 	admin := s.l.cfg.Admin
 	switch body := env.Body.(type) {
 	case *pb.PeerEnvelope_Ping:
-		return s.send(&pb.PeerEnvelope{Body: &pb.PeerEnvelope_Pong{Pong: &pb.Pong{Nonce: body.Ping.GetNonce()}}}) == nil
+		return s.reply(&pb.PeerEnvelope{Body: &pb.PeerEnvelope_Pong{Pong: &pb.Pong{Nonce: body.Ping.GetNonce()}}}, "pong")
 	case *pb.PeerEnvelope_Pong:
 		s.mu.Lock()
 		sent, ok := s.pings[body.Pong.GetNonce()]
@@ -258,7 +269,7 @@ func (s *session) handleUpdate(m *pb.CatalogUpdate) bool {
 			s.l.applied.add(m.GetOperationId())
 		}
 	}
-	return s.send(&pb.PeerEnvelope{Body: &pb.PeerEnvelope_CatalogAck{CatalogAck: ack}}) == nil
+	return s.reply(&pb.PeerEnvelope{Body: &pb.PeerEnvelope_CatalogAck{CatalogAck: ack}}, "confirmação do catálogo")
 }
 
 func (s *session) handleForward(m *pb.ForwardCatalog) {
@@ -289,7 +300,7 @@ func (s *session) handleInterestUpdate(m *pb.InterestUpdate) bool {
 	s.inSeq = m.GetSeq()
 	s.mu.Unlock()
 	s.l.interest.Set(refFromProto(m.GetTopic()), m.GetHasSubscribers(), time.Now())
-	return s.send(&pb.PeerEnvelope{Body: &pb.PeerEnvelope_InterestAck{InterestAck: &pb.InterestAck{Seq: m.GetSeq()}}}) == nil
+	return s.reply(&pb.PeerEnvelope{Body: &pb.PeerEnvelope_InterestAck{InterestAck: &pb.InterestAck{Seq: m.GetSeq()}}}, "confirmação de interesse")
 }
 
 // opSet guarda os últimos identificadores de operação aplicados.

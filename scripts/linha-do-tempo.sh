@@ -77,17 +77,20 @@ inj != "" && /failover concluído/ {
 inj != "" && conc == "" && /msg=marca/ && /texto="injeção concluída"/ { conc = ms($1) }
 inj != "" && /msg=fluxo/ { k = sonda() " " valor("fluxo"); visto[k] = 1; cad[k] = valor("cadencia_ms") }
 inj != "" && /msg="lacuna de eventos"/ {
-	de = valor("de"); ate = valor("ate")
-	fim = conc != "" ? conc : inj
-	if (hms(ate) >= inj && hms(de) <= fim) {
-		k = sonda() " " valor("fluxo")
-		g = valor("lacuna_ms") + 0
-		if (!(k in gap) || g > gap[k]) {
-			gap[k] = g; gde[k] = de; gate[k] = ate; gperd[k] = valor("perdidos")
-		}
-	}
+	n++
+	ck[n] = sonda() " " valor("fluxo"); cde[n] = valor("de"); cate[n] = valor("ate")
+	cg[n] = valor("lacuna_ms") + 0; cperd[n] = valor("perdidos")
 }
 END {
+	# a lacuna pode ser registrada antes da marca de injeção concluída
+	fim = conc != "" ? conc : inj
+	for (i = 1; i <= n; i++) {
+		if (hms(cate[i]) < inj || hms(cde[i]) > fim) continue
+		k = ck[i]
+		if (!(k in gap) || cg[i] > gap[k]) {
+			gap[k] = cg[i]; gde[k] = cde[i]; gate[k] = cate[i]; gperd[k] = cperd[i]
+		}
+	}
 	for (s in res)
 		printf "%s (%s): detecção %.0f ms após a injeção, restauração %.0f ms após a injeção, lacuna da biblioteca %s ms\n", s, rota[s], det[s], res[s], lac[s]
 	for (k in visto) {

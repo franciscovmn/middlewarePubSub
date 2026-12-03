@@ -1,4 +1,12 @@
-# Resultados locais do Marco 4
+# Resultados
+
+As primeiras seções são anteriores às D91, D92 e D93 e foram medidas com os
+valores da época: limite de distribuição de 320 datagramas por segundo,
+rajada da cota de 20 eventos e fila única para os eventos do par. Os ensaios
+de 01/12/2026, ao final, cobrem falha de host em duas máquinas, escala da
+plateia, latência, rajadas e ciclo de vida.
+
+## Execuções locais do Marco 4
 
 Execuções feitas em 20/11/2026 no Windows, com brokers, publisher e subscriber
 no mesmo host. Os dados de carga e gráficos brutos estão em
@@ -63,7 +71,7 @@ rajadas, durante 60 s; e dois espectadores, inscritos nos três tópicos. Os
 participantes ímpares, o leiloeiro e o espectador-a preferem o A; os pares
 e o espectador-b preferem o B. Cada espectador recebe, portanto, metade dos
 publicadores pelo encaminhamento entre brokers. O limite de distribuição é
-o padrão de 320 datagramas por segundo por broker (D87). Os datagramas são
+o padrão da época, 320 datagramas por segundo por broker (D87). Os datagramas são
 contados com `iptables` em cada contêiner, numa janela de 30 s; a CPU, com
 `docker stats`. Os registros ficam em
 `ensaios/resultados/<data>-carga-<nome>` (diretório ignorado pelo Git).
@@ -191,3 +199,101 @@ Gráficos produzidos pelos ensaios:
 - Justiça: [carga-justica.svg](figuras/carga-justica.svg).
 
 Os testes automatizados do projeto passaram com `go test ./... -count=1`.
+
+## Falha de host em duas máquinas
+
+Ensaios de 01/12/2026 com o broker A num notebook Windows e o broker B com
+todos os clientes num Mac, na mesma rede Wi-Fi (`scripts/duas-maquinas.sh`,
+seção 5 de `docs/ensaios.md`). As falhas do A foram injetadas no Windows; as
+do B e os cortes de rede, no Mac. As lacunas usam só o relógio do Mac. Os
+ensaios foram feitos antes das D91 a D93; a carga ficava abaixo do limite de
+distribuição da época.
+
+![Maior lacuna de eventos por tipo de falha](figuras/falhas-duas-maquinas.svg)
+
+| Falha | Como os clientes detectam | Troca de broker | Maior lacuna |
+|---|---|---|---|
+| Wi-Fi do A desligado | 5 s de silêncio | 1 a 2 ms | 5,1 a 5,2 s |
+| A desligado pelo menu | conexão encerrada, imediata | cerca de 2 ms | nenhuma |
+| A sem energia | 5 s de silêncio | 1,3 ms | 5,2 s |
+| A suspenso | 5 s de silêncio | 1,4 a 2,6 ms | 5,0 a 5,2 s |
+| B encerrado (`kill -9`) | conexão encerrada, imediata | 15 a 25 ms | um evento (0,4 s) |
+| B travado (`SIGSTOP`) | 5 s de silêncio | 15 a 25 ms | 5,1 a 5,4 s |
+| Corte de rede de 2 s | não detectado, sem troca | | 2,1 a 2,4 s |
+| Corte de rede de 4 s | os 5 s se completam logo após a volta da rede, e todos trocam | 0,5 a 1,9 ms | 4,4 a 4,7 s |
+| Corte de rede de 7 s | 5 s de silêncio, ainda durante o corte | 1,3 a 1,8 ms | 4,8 a 5,2 s |
+| Partição só do enlace A-B | enlace cai em 5 s | clientes não trocam | 101 s, a duração da partição |
+
+A troca de broker é rápida; a lacuna vem da detecção. Quando o sistema
+operacional fecha a conexão, os clientes passam ao outro broker na hora.
+Quando o computador some da rede sem avisar, esperam o limite de silêncio de
+5 s. O B encerrado ou travado custa mais na troca porque o novo broker, o A,
+está do outro lado da rede.
+
+Na partição só do enlace, cada broker continua atendendo os seus clientes, e
+os fluxos que atravessavam de um para o outro param até o enlace voltar, 1,4 s
+depois do fim da partição. Depois que o A volta de uma falha, o
+encaminhamento é retomado sem perda; os clientes que trocaram não retornam
+sozinhos.
+
+## Escala da plateia
+
+`scripts/plateia.sh`, num só Mac, com um núcleo por broker, quatro
+participantes com 20 lances e 4 reações por segundo cada, o placar a cada
+100 ms (106 eventos por segundo para cada espectador) e janela de 30 s.
+
+![Perda de lances conforme a plateia cresce](figuras/plateia-perda.svg)
+
+| Espectadores | Limite | Perda de lances | p50 | p99 | CPU por broker |
+|---:|---|---:|---:|---:|---:|
+| 10 | 320 | 55,5% | não medido | não medido | 4 a 5% |
+| 30 | 320 | 84,7% | não medido | não medido | 3 a 4% |
+| 2 | 320 | 0% | 0,34 ms | 1,00 ms | 2% |
+| 10 | 10.000 | 0% | 0,59 ms | 1,62 ms | 3% |
+| 30 | 100.000 | 0% | 1,44 ms | 4,18 ms | 5 a 6% |
+| 100 | 10.000 | 0% | 2,71 ms | 11,12 ms | 11% |
+| 200 | 10.000 | 5,4% | 29,81 ms | 303,72 ms | 13% |
+
+O limite de 320 era o gargalo, e não a CPU: motivou a D91. Com 200
+espectadores, cada broker precisa de cerca de 10.700 datagramas por segundo,
+acima do limite novo; os publicadores passam a receber `OVERLOADED` e a
+latência sobe.
+
+![Distribuição da latência dos lances](figuras/latencia-lances.svg)
+
+As medidas são pela interface local e com os espectadores disputando a CPU do
+mesmo computador. Na rede, soma-se o caminho: no Wi-Fi das duas máquinas, os
+eventos que passavam pelo A tinham latência média de cerca de 6 a 11 ms.
+
+## Rajadas
+
+Dois espectadores e a carga de referência, com cada participante somando uma
+rajada de reações a cada 10 s.
+
+| Rajada por participante | Rajada da cota | Limite de distribuição | Reações perdidas | p99 das reações |
+|---:|---:|---:|---:|---:|
+| 20 | 20 | 320 | 3,3% | não medido |
+| 50 | 20 | 320 | 35,6% | não medido |
+| 50 | 100 | 10.000 | 0% | 2,1 ms |
+| 100 | 100 | 10.000 | 1,4% | 11,7 ms |
+
+A perda é a recusa na admissão (`LIMIT_EXCEEDED`): o que é admitido sai sem
+perda. Os lances não perdem nada em nenhum dos casos. Os valores novos são os
+da D92.
+
+## Ciclo de vida dos tópicos
+
+`scripts/ciclo-de-vida.sh`, com os brokers A e B e o leilão em andamento:
+
+| Etapa | Resultado observado |
+|---|---|
+| criar pelo B | o pedido é repassado ao A e o tópico aparece nos dois |
+| publicar sem inscritos | `NO_SUBSCRIBERS` ao publicador |
+| apagar com inscritos | as inscrições encerram com `client: tópico apagado`; o publicador recebe `TOPIC_NOT_FOUND`; os outros tópicos seguem |
+| recriar o mesmo nome | geração 2; o publicador passa a usá-la e os espectadores se inscrevem de novo |
+| remover a inscrição | o broker deixa de contar o inscrito |
+
+## Gráficos dos ensaios de 01/12
+
+`scripts/graficos-ensaios.py` gera as figuras desta parte a partir de
+`docs/figuras/dados`.

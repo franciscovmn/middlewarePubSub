@@ -747,5 +747,5 @@ O que muda em relação a um só computador:
   bastam;
 - a CPU do A não é medida pelo roteiro: acompanhe pelo Gerenciador de
   Tarefas ou pelo Monitor de Atividade no computador 1;
-- os eventos que passam pelo A somam a latência da rede, de 6 a 9 ms em
-  média no Wi-Fi medido no ensaio de falha de host.
+- os eventos que passam pelo A somam a latência da rede, com média de cerca
+  de 6 a 11 ms no Wi-Fi medido no ensaio de falha de host.

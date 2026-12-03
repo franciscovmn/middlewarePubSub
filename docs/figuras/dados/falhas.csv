@@ -1,0 +1,10 @@
+falha,lacuna_s,registro
+Wi-Fi do A desligado,5.2,20261201T144100Z-host
+A desligado pelo menu,0.0,20261201T144515Z-host
+A sem energia,5.2,20261201T145045Z-host
+A suspenso,5.2,20261201T162022Z-host
+B encerrado (kill -9),0.4,20261201T152031Z-host
+B travado (SIGSTOP),5.4,20261201T152247Z-host
+Corte de rede de 2 s,2.4,20261201T160323Z-host
+Corte de rede de 4 s,4.7,20261201T160743Z-host
+Corte de rede de 7 s,5.2,20261201T160951Z-host

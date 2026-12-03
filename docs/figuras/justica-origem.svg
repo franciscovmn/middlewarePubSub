@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="388" viewBox="0 0 760 388" font-family="Helvetica, Arial, sans-serif">
+<rect width="760" height="388" fill="#ffffff"/>
+<text x="24.0" y="30.0" font-size="17" fill="#191919" text-anchor="start" font-weight="bold">Lances entregues por publicador ao espectador do broker A</text>
+<text x="24.0" y="50.0" font-size="12.5" fill="#666666" text-anchor="start" font-weight="normal">Eventos por segundo com o A saturado (limite de 150); publicadores leves pedem 10/s, o pesado 45/s</text>
+<rect x="24" y="66" width="12" height="12" rx="2" fill="#f47230"/>
+<text x="42.0" y="76.0" font-size="13" fill="#666666" text-anchor="start" font-weight="normal">fila única do par (D90)</text>
+<rect x="225.6" y="66" width="12" height="12" rx="2" fill="#257de0"/>
+<text x="243.6" y="76.0" font-size="13" fill="#666666" text-anchor="start" font-weight="normal">fila por origem (D93)</text>
+<line x1="56.0" y1="330.0" x2="736.0" y2="330.0" stroke="#e7e7e7" />
+<text x="48.0" y="334.0" font-size="12" fill="#666666" text-anchor="end" font-weight="normal">0</text>
+<line x1="56.0" y1="291.7" x2="736.0" y2="291.7" stroke="#e7e7e7" />
+<text x="48.0" y="295.7" font-size="12" fill="#666666" text-anchor="end" font-weight="normal">2</text>
+<line x1="56.0" y1="253.3" x2="736.0" y2="253.3" stroke="#e7e7e7" />
+<text x="48.0" y="257.3" font-size="12" fill="#666666" text-anchor="end" font-weight="normal">4</text>
+<line x1="56.0" y1="215.0" x2="736.0" y2="215.0" stroke="#e7e7e7" />
+<text x="48.0" y="219.0" font-size="12" fill="#666666" text-anchor="end" font-weight="normal">6</text>
+<line x1="56.0" y1="176.7" x2="736.0" y2="176.7" stroke="#e7e7e7" />
+<text x="48.0" y="180.7" font-size="12" fill="#666666" text-anchor="end" font-weight="normal">8</text>
+<line x1="56.0" y1="138.3" x2="736.0" y2="138.3" stroke="#e7e7e7" />
+<text x="48.0" y="142.3" font-size="12" fill="#666666" text-anchor="end" font-weight="normal">10</text>
+<line x1="56.0" y1="100.0" x2="736.0" y2="100.0" stroke="#e7e7e7" />
+<text x="48.0" y="104.0" font-size="12" fill="#666666" text-anchor="end" font-weight="normal">12</text>
+<path d="M95.0,330.0 V142.3 Q95.0,138.3 99.0,138.3 H119.0 Q123.0,138.3 123.0,142.3 V330.0 Z" fill="#f47230"/>
+<text x="109.0" y="132.3" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="normal">10</text>
+<path d="M125.0,330.0 V169.2 Q125.0,165.2 129.0,165.2 H149.0 Q153.0,165.2 153.0,169.2 V330.0 Z" fill="#257de0"/>
+<text x="139.0" y="159.2" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="normal">8,6</text>
+<text x="124.0" y="350.0" font-size="12.5" fill="#191919" text-anchor="middle" font-weight="normal">1 (local)</text>
+<path d="M231.0,330.0 V247.8 Q231.0,243.8 235.0,243.8 H255.0 Q259.0,243.8 259.0,247.8 V330.0 Z" fill="#f47230"/>
+<text x="245.0" y="237.8" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="normal">4,5</text>
+<path d="M261.0,330.0 V169.2 Q261.0,165.2 265.0,165.2 H285.0 Q289.0,165.2 289.0,169.2 V330.0 Z" fill="#257de0"/>
+<text x="275.0" y="159.2" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="normal">8,6</text>
+<text x="260.0" y="350.0" font-size="12.5" fill="#191919" text-anchor="middle" font-weight="normal">2 (do B)</text>
+<path d="M367.0,330.0 V142.3 Q367.0,138.3 371.0,138.3 H391.0 Q395.0,138.3 395.0,142.3 V330.0 Z" fill="#f47230"/>
+<text x="381.0" y="132.3" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="normal">10</text>
+<path d="M397.0,330.0 V169.2 Q397.0,165.2 401.0,165.2 H421.0 Q425.0,165.2 425.0,169.2 V330.0 Z" fill="#257de0"/>
+<text x="411.0" y="159.2" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="normal">8,6</text>
+<text x="396.0" y="350.0" font-size="12.5" fill="#191919" text-anchor="middle" font-weight="normal">3 (local)</text>
+<path d="M503.0,330.0 V268.8 Q503.0,264.8 507.0,264.8 H527.0 Q531.0,264.8 531.0,268.8 V330.0 Z" fill="#f47230"/>
+<text x="517.0" y="258.8" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="normal">3,4</text>
+<path d="M533.0,330.0 V171.1 Q533.0,167.1 537.0,167.1 H557.0 Q561.0,167.1 561.0,171.1 V330.0 Z" fill="#257de0"/>
+<text x="547.0" y="161.1" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="normal">8,5</text>
+<text x="532.0" y="350.0" font-size="12.5" fill="#191919" text-anchor="middle" font-weight="normal">4 (do B)</text>
+<path d="M639.0,330.0 V196.0 Q639.0,192.0 643.0,192.0 H663.0 Q667.0,192.0 667.0,196.0 V330.0 Z" fill="#f47230"/>
+<text x="653.0" y="186.0" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="normal">7,2</text>
+<path d="M669.0,330.0 V222.8 Q669.0,218.8 673.0,218.8 H693.0 Q697.0,218.8 697.0,222.8 V330.0 Z" fill="#257de0"/>
+<text x="683.0" y="212.8" font-size="11.5" fill="#191919" text-anchor="middle" font-weight="normal">5,8</text>
+<text x="668.0" y="350.0" font-size="12.5" fill="#191919" text-anchor="middle" font-weight="normal">5 (local, pesado)</text>
+<line x1="56.0" y1="330.0" x2="736.0" y2="330.0" stroke="#c2c2c2" />
+<text x="396.0" y="372.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="normal">publicador</text>
+</svg>

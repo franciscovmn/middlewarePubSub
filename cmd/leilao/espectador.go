@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path"
 	"sort"
 	"sync"
@@ -99,7 +101,7 @@ func (f *fluxo) registrar(seq uint64, enviado, chegada time.Time) (lacuna, bool)
 type resumoFluxo struct {
 	recebidos, perdidos       uint64
 	temLatencia               bool
-	latMedia, latP95          time.Duration
+	latMedia, latP95, latP99  time.Duration
 	latMax                    time.Duration
 	maiorIntervalo            time.Duration
 	intervaloDe, intervaloAte time.Time
@@ -127,6 +129,7 @@ func (f *fluxo) fechar() resumoFluxo {
 		r.temLatencia = true
 		r.latMedia = soma / time.Duration(n)
 		r.latP95 = percentil(lat, 0.95)
+		r.latP99 = percentil(lat, 0.99)
 		r.latMax = lat[n-1]
 	}
 	f.janela = janelaFluxo{latencias: j.latencias[:0]}
@@ -167,6 +170,9 @@ type espectador struct {
 	eventos     uint64
 	totais      map[string]uint64
 	ultimoMaior int64
+	// latencias recebe uma linha por evento com horário de envio, quando
+	// o espectador grava as latências em arquivo.
+	latencias *bufio.Writer
 }
 
 func newEspectador(a *app) *espectador {
@@ -178,8 +184,20 @@ func newEspectador(a *app) *espectador {
 	}
 }
 
-func espectar(ctx context.Context, a *app) error {
+// espectar recebe os tópicos da sala. Com arquivo, grava em CSV a latência
+// de cada evento (fluxo e milissegundos), para os percentis do ensaio
+// inteiro.
+func espectar(ctx context.Context, a *app, arquivo string) error {
 	e := newEspectador(a)
+	if arquivo != "" {
+		f, err := os.Create(arquivo)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		e.latencias = bufio.NewWriter(f)
+		fmt.Fprintln(e.latencias, "fluxo,latencia_ms")
+	}
 	for _, spec := range topicosDaSala(a.sala) {
 		go manterInscricao(ctx, a, spec.Name, e.inscrito(spec.Name), e.receber)
 	}
@@ -226,6 +244,9 @@ func (e *espectador) receber(ev client.Event) {
 	if cab.Enviado > 0 {
 		enviado = time.Unix(0, cab.Enviado)
 	}
+	if e.latencias != nil && !enviado.IsZero() {
+		fmt.Fprintf(e.latencias, "%s,%.3f\n", f.nome, ms(chegada.Sub(enviado)))
+	}
 	if l, ok := f.registrar(ev.Sequence, enviado, chegada); ok {
 		e.a.log.Warn("lacuna de eventos", "fluxo", f.nome, "lacuna_ms", ms(l.duracao),
 			"de", hora(l.de), "ate", hora(l.ate), "cadencia_ms", ms(l.cadencia), "perdidos", l.perdidos)
@@ -250,7 +271,7 @@ func (e *espectador) resumir() {
 		attrs := []any{"fluxo", f.nome, "recebidos", r.recebidos, "perdidos", r.perdidos}
 		if r.temLatencia {
 			attrs = append(attrs, "latencia_media_ms", ms(r.latMedia),
-				"latencia_p95_ms", ms(r.latP95), "latencia_max_ms", ms(r.latMax))
+				"latencia_p95_ms", ms(r.latP95), "latencia_p99_ms", ms(r.latP99), "latencia_max_ms", ms(r.latMax))
 		}
 		if r.maiorIntervalo > 0 {
 			attrs = append(attrs, "maior_intervalo_ms", ms(r.maiorIntervalo),
@@ -272,6 +293,9 @@ func (e *espectador) resumir() {
 		v.descartado = d
 	}
 	e.a.log.Info("resumo", "eventos", e.eventos, "descartados_fila", descartados)
+	if e.latencias != nil {
+		e.latencias.Flush()
+	}
 	e.eventos = 0
 	if p := e.placar; p != nil {
 		e.a.log.Info("placar", "maior", p.Maior, "de", p.Vencedor, "lances", p.Lances, "versao", p.Versao)

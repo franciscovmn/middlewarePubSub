@@ -118,6 +118,19 @@ func TestPercentil(t *testing.T) {
 	}
 }
 
+func TestFecharCalculaP99(t *testing.T) {
+	f := &fluxo{}
+	base := time.Now()
+	for i := 1; i <= 100; i++ {
+		enviado := base.Add(time.Duration(i) * time.Second)
+		f.registrar(uint64(i), enviado, enviado.Add(time.Duration(i)*time.Millisecond))
+	}
+	r := f.fechar()
+	if r.latP95 != 95*time.Millisecond || r.latP99 != 99*time.Millisecond || r.latMax != 100*time.Millisecond {
+		t.Fatalf("p95 = %v, p99 = %v, máx = %v", r.latP95, r.latP99, r.latMax)
+	}
+}
+
 func TestEstadoLeilaoGuardaMaiorLance(t *testing.T) {
 	e := &estadoLeilao{}
 	if !e.lance(mensagemLance{Publicador: "p1", Valor: 110}) {

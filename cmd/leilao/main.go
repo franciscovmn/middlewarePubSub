@@ -62,7 +62,8 @@ func main() {
 		fs.Int64Var(&cfg.incremento, "incremento", 10, "incremento mínimo sobre o maior lance")
 		run = func(ctx context.Context, a *app) error { return participante(ctx, a, cfg) }
 	case "espectador":
-		run = func(ctx context.Context, a *app) error { return espectar(ctx, a) }
+		latencias := fs.String("latencias", "", "arquivo CSV com a latência de cada evento recebido")
+		run = func(ctx context.Context, a *app) error { return espectar(ctx, a, *latencias) }
 	default:
 		usage()
 	}

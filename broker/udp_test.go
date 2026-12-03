@@ -3,6 +3,8 @@ package broker
 import (
 	"testing"
 	"time"
+
+	"github.com/franciscovmn/middlewarePubSub/internal/eventwire"
 )
 
 func TestForwardedTTLSubtractsHalfRTT(t *testing.T) {
@@ -11,6 +13,29 @@ func TestForwardedTTLSubtractsHalfRTT(t *testing.T) {
 	}
 	if got := forwardedTTL(20*time.Millisecond, 80*time.Millisecond); got != 0 {
 		t.Fatalf("TTL deveria expirar, obtido %v", got)
+	}
+}
+
+// TestPeerPublishersShareRoundRobinWithLocal confere que dois publicadores
+// do par têm cada um a própria vez no rodízio, como um publicador local.
+func TestPeerPublishersShareRoundRobinWithLocal(t *testing.T) {
+	s := eventwire.NewFairScheduler()
+	e := eventwire.QueuedEvent{Payload: []byte{1}, Deadline: time.Now().Add(time.Second)}
+	for i := 0; i < 3; i++ {
+		s.Enqueue("ana", e)
+		s.Enqueue(peerQueue(7), e)
+		s.Enqueue(peerQueue(8), e)
+	}
+	turnos := map[string]int{}
+	for i := 0; i < 6; i++ {
+		id, _, ok := s.Next(eventwire.DispatchTurnBytes)
+		if !ok {
+			t.Fatal("fila vazia antes do esperado")
+		}
+		turnos[id]++
+	}
+	if turnos["ana"] != 2 || turnos[peerQueue(7)] != 2 || turnos[peerQueue(8)] != 2 {
+		t.Fatalf("turnos em duas voltas = %v", turnos)
 	}
 }
 

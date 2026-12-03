@@ -156,6 +156,24 @@ ao participante-5 e ao par, cerca de 14 eventos por segundo cada, não é
 alcançada: parte dos eventos ainda expira na espera pela cota de
 datagramas de cada inscrito.
 
+Com a D93, os eventos do par entram numa fila por publicador de origem. O
+ensaio foi repetido num só computador (`scripts/plateia.sh` com
+`DISTRIBUICAO=150 PARTICIPANTES=5 LANCES=10 REACOES=0 PESADO=5
+PESADO_LANCES=45`), antes e depois da mudança, com os lances recebidos pelo
+espectador conectado ao A:
+
+| Publicador | Broker | Fila única (D90) | Fila por origem (D93) |
+|---|---|---|---|
+| participante-1 | A, local | 10,0/s, 0% | 8,6/s, 14% |
+| participante-2 | B, encaminhado | 4,5/s, 55% | 8,6/s, 15% |
+| participante-3 | A, local | 10,0/s, 0% | 8,6/s, 15% |
+| participante-4 | B, encaminhado | 3,4/s, 66% | 8,5/s, 15% |
+| participante-5 (pesado) | A, local | 7,2/s, 84% | 5,8/s, 87% |
+
+A capacidade do A passa a ser dividida por publicador, sem depender do
+broker em que ele está. Os publicadores leves recebem a mesma vazão, e o
+pesado continua com a menor.
+
 ## Lacuna de eventos no failover
 
 A lacuna de eventos por fluxo no failover do UDP foi medida com o leilão no

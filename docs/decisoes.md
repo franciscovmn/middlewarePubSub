@@ -799,6 +799,7 @@ local com a mesma taxa, como mostra o ensaio de justiça em
 `docs/resultados-marco4.md`.
 Descartada, por ora: filas por publicador de origem no broker de destino,
 que exigiriam identificar o publicador no datagrama encaminhado.
+Substituída pela D93.
 
 **D91. Limite global de distribuição de 10.000 datagramas por segundo por
 broker, com rajada de 10.000. Substitui a D87.**
@@ -845,3 +846,27 @@ pedem; e manter 20, que recusava até rajadas pequenas.
 Medido com o novo valor: rajadas de 50 sobre a carga normal passam sem
 recusa e sem perda (p99 das reações de 2,1 ms); rajadas de 100 têm 1,4% de
 recusa, porque os lances do mesmo segundo também consomem a cota.
+
+**D93. Os eventos vindos do par entram numa fila por publicador de origem.
+Substitui a D90.**
+O datagrama encaminhado mantém no cabeçalho a sessão do publicador no
+broker de origem. O broker de destino agenda o evento numa fila identificada
+por essa sessão, e cada publicador do outro broker passa a ter a própria vez
+no rodízio, como um publicador local.
+Justificativa: com a fila única da D90, os publicadores do par dividiam uma
+vez. No ensaio de justiça (`scripts/plateia.sh` com `PESADO=5`, limite de
+distribuição de 150 para saturar, quatro participantes com 10 lances por
+segundo e um com 45), os espectadores do A recebiam 10 lances por segundo
+de cada participante local leve e só 4,5 e 3,4 dos dois participantes
+vindos do B, com 55% e 66% de perda. Com a fila por origem, os quatro
+participantes leves recebem 8,6 por segundo cada, com cerca de 15% de
+perda, e o pesado fica com 5,8. A capacidade é dividida por publicador,
+sem depender do broker em que ele está conectado.
+O broker de destino não autentica esses publicadores, mas confia no par,
+que já os autenticou; o datagrama só é aceito vindo do endereço UDP do par
+com o enlace ativo. A memória continua limitada pelos tetos globais do
+escalonador (65.536 eventos e o limite de bytes), e a fila some quando
+esvazia.
+Descartada: manter a fila única, que penalizava quem estava no outro
+broker; e incluir a identidade do publicador no datagrama, que aumentaria o
+cabeçalho sem mudar o rodízio.

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"strconv"
 	"time"
 
 	"github.com/franciscovmn/middlewarePubSub/internal/contract"
@@ -20,6 +21,14 @@ func newEventLimiter(events, bandwidth interface{ Allow(string, int) bool }) *ev
 }
 func (l *eventLimiter) AllowEvents(id string, n int) bool {
 	return l.events.Allow(id, 1) && l.bandwidth.Allow(id, n)
+}
+
+// peerQueue é a fila do escalonador para os eventos encaminhados pelo par:
+// uma por sessão de publicador no broker de origem, para que cada
+// publicador do outro broker tenha a própria vez no rodízio (D93). O prefixo
+// separa essas filas das identidades locais.
+func peerQueue(originSession uint64) string {
+	return "par:" + strconv.FormatUint(originSession, 10)
 }
 
 func (b *Broker) serveUDP(conn *net.UDPConn) {
@@ -213,7 +222,7 @@ func (b *Broker) handleDatagram(conn *net.UDPConn, from netip.AddrPort, packet [
 			return
 		}
 		e := eventwire.QueuedEvent{Header: h, Payload: append([]byte(nil), payload...), Deadline: time.Now().Add(h.TTL)}
-		if !b.scheduler.Enqueue("peer:"+link.PeerUDP.String(), e) {
+		if !b.scheduler.Enqueue(peerQueue(h.Session), e) {
 			b.count("overloaded")
 			return
 		}

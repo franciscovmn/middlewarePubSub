@@ -503,7 +503,7 @@ Antes do ensaio:
    Linux. Confira com `ping` nos dois sentidos.
 2. **Executáveis:** em cada computador, `git pull` e `make build` (exige
    Go 1.23). Sem Go, compile num computador e copie a pasta `bin/` e o
-   arquivo `config/credentials.ensaio.json`; para outro sistema, use
+   arquivo `config/credentials.plateia.json`; para outro sistema, use
    `GOOS=linux GOARCH=amd64 make build` ou `GOOS=darwin GOARCH=arm64`.
 3. **Portas:** libere no firewall a entrada de TCP 7000 e 7002 e de UDP
    7001 nos dois computadores, e de UDP 7301 a 7305 no computador 2 (os
@@ -669,3 +669,83 @@ indica divisão igual quando os publicadores pedem a mesma taxa.
 
 A lacuna de eventos no failover vem do cenário 8
 (`scripts/ensaio.sh cenario 8 matar`, `travar` ou `isolar`).
+
+## 8. Plateia, rajadas, justiça e ciclo de vida
+
+`scripts/plateia.sh` e `scripts/ciclo-de-vida.sh` rodam num só computador
+ou em dois. Num só, sobem os dois brokers:
+
+```
+scripts/plateia.sh 30                     # 30 espectadores, carga de referência
+RAJADA=50 scripts/plateia.sh 2 rajada50   # rajada de 50 reações a cada 10 s
+DISTRIBUICAO=150 PARTICIPANTES=5 LANCES=10 REACOES=0 \
+  PESADO=5 PESADO_LANCES=45 scripts/plateia.sh 2 justica
+scripts/ciclo-de-vida.sh
+```
+
+O resumo de `plateia.sh` traz, por tipo de fluxo, a taxa recebida por
+espectador, a perda, a latência e os percentis p50, p95, p99 e p99,9 do
+ensaio inteiro, além da CPU e dos contadores do GetStats de cada broker.
+Com `PESADO`, mostra também os lances entregues por publicador nos
+espectadores de cada broker. `ciclo-de-vida.sh` deixa uma marca por etapa
+em `linha-do-tempo.txt`.
+
+### Em dois computadores
+
+Como na falha de host, o computador 1 roda só o broker A e o computador 2
+roda o broker B e todos os clientes. Publicadores e espectadores ficam no
+mesmo relógio, e a latência medida inclui a ida e a volta pela rede quando
+o evento passa pelo A. O A pode continuar rodando entre um ensaio e outro;
+só o ensaio de justiça pede reiniciá-lo com outro limite.
+
+```
+# computador 1 com bash (macOS ou Linux): broker A (Ctrl+C para parar)
+scripts/duas-maquinas.sh a <ip-do-computador-2>
+
+# computador 1 com Windows, no PowerShell, na pasta do repositório
+.\bin\broker.exe -id A -listen :7000 -udp-port 7001 `
+  -credentials config\credentials.plateia.json `
+  -peer-id B -peer-admin -peer-addr <ip-do-computador-2>:7002 -peer-token ensaio-par
+
+# computador 2 (no macOS, PORTA=7200 por causa do AirPlay)
+export A_REMOTO=<ip-do-computador-1> PORTA=7200
+scripts/plateia.sh 10
+scripts/plateia.sh 30
+RAJADA=50 scripts/plateia.sh 2 rajada50
+scripts/ciclo-de-vida.sh
+```
+
+Para o ensaio de justiça, reinicie o A com o limite baixo, acrescentando
+`-distribuicao-por-segundo 150 -distribuicao-rajada 150` ao comando do
+computador 1 (ou depois do IP no `duas-maquinas.sh a`), e rode no
+computador 2:
+
+```
+DISTRIBUICAO=150 PARTICIPANTES=5 LANCES=10 REACOES=0 \
+  PESADO=5 PESADO_LANCES=45 scripts/plateia.sh 2 justica
+```
+
+Depois do ensaio de justiça, reinicie o A sem esses argumentos.
+
+Requisitos, além dos da falha de host: os dois computadores com o mesmo
+código, compilado depois do último `git pull` (`make build`, ou no Windows
+`go build -o bin\broker.exe .\cmd\broker`), porque os dois lados usam
+`config/credentials.plateia.json` e os padrões das D91 a D93. As regras de
+firewall do Windows da falha de host (TCP 7000 e UDP 7001 de entrada)
+bastam.
+No computador 2, o firewall precisa aceitar a entrada de UDP para `leilao`,
+porque o A envia os eventos direto aos espectadores, em portas escolhidas
+pelo sistema; no macOS, aceite o aviso "permitir conexões de entrada" ou
+desative o firewall durante o ensaio.
+
+O que muda em relação a um só computador:
+
+- o A envia pela rede cerca de 106 datagramas por segundo a cada
+  espectador conectado a ele. Em Wi-Fi, a perda isolada de alguns
+  datagramas é da rede, e não do broker, e com muitos espectadores a rede
+  pode saturar antes do broker. Para uma demonstração, 10 a 30 espectadores
+  bastam;
+- a CPU do A não é medida pelo roteiro: acompanhe pelo Gerenciador de
+  Tarefas ou pelo Monitor de Atividade no computador 1;
+- os eventos que passam pelo A somam a latência da rede, de 6 a 9 ms em
+  média no Wi-Fi medido no ensaio de falha de host.

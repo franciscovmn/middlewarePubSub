@@ -2,8 +2,14 @@
 # duas-maquinas.sh: ensaio de falha de host com o broker A num computador e
 # o broker B com os clientes em outro (docs/ensaios.md, seção 5).
 #
-#   computador 1:  scripts/duas-maquinas.sh a <ip-do-computador-2>
+#   computador 1:  scripts/duas-maquinas.sh a <ip-do-computador-2> [argumentos do broker]
 #   computador 2:  scripts/duas-maquinas.sh clientes <ip-do-computador-1>[:porta]
+#
+# O broker A do papel "a" também atende os outros ensaios em dois
+# computadores, rodados no computador 2 com A_REMOTO: scripts/plateia.sh
+# (escala da plateia, rajadas e justiça) e scripts/ciclo-de-vida.sh. Os
+# argumentos depois do IP vão para o broker A, por exemplo
+# -distribuicao-por-segundo 150 -distribuicao-rajada 150 no ensaio de justiça.
 #
 # O papel "a" roda o broker A em primeiro plano, com o registro em
 # ensaios/host/a.log. O papel "clientes" roda o broker B, o leilão (leiloeiro,
@@ -23,10 +29,12 @@ PORTA=${PORTA:-7000}
 PORTA_UDP=${PORTA_UDP:-7001}
 PORTA_PAR=${PORTA_PAR:-7002}
 UDP_BASE=${UDP_BASE:-7301}
-CRED=config/credentials.ensaio.json
+# As credenciais do ensaio de plateia incluem as do ensaio de falha, a
+# identidade medidor e os espectadores numerados.
+CRED=config/credentials.plateia.json
 TOKEN_PAR=${TOKEN_PAR:-ensaio-par}
 
-uso() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+uso() { sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 info() { printf 'host: %s\n' "$*" >&2; }
 
 [ -x bin/broker ] && [ -x bin/leilao ] && [ -x bin/sonda ] || { info "rode make build antes"; exit 1; }
@@ -35,9 +43,11 @@ info() { printf 'host: %s\n' "$*" >&2; }
 case $1 in
 a)
 	mkdir -p ensaios/host
-	info "broker A em :$PORTA, par B em $2:$PORTA_PAR; registro em ensaios/host/a.log"
+	PAR=$2
+	shift 2
+	info "broker A em :$PORTA, par B em $PAR:$PORTA_PAR; registro em ensaios/host/a.log"
 	exec bin/broker -id A -listen ":$PORTA" -udp-port "$PORTA_UDP" -credentials "$CRED" \
-		-peer-id B -peer-admin -peer-addr "$2:$PORTA_PAR" -peer-token "$TOKEN_PAR" \
+		-peer-id B -peer-admin -peer-addr "$PAR:$PORTA_PAR" -peer-token "$TOKEN_PAR" "$@" \
 		2> >(tee ensaios/host/a.log >&2)
 	;;
 clientes)
